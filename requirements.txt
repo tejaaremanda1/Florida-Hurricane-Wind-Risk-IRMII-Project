@@ -1,0 +1,12 @@
+numpy
+pandas
+geopandas
+shapely
+fiona
+pyogrio
+pyproj
+plotly
+scipy
+matplotlib
+seaborn
+climada

@@ -1,0 +1,18 @@
+# macOS / editor
+.DS_Store
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+env/
+
+# Large source data — exceeds GitHub's 100 MB file limit or multi-GB inputs.
+# See README for download sources.
+Data/CADASTRAL_DOR.gdb/
+Data/Florida.geojson
+Data/florida_parcels_statewide.csv
+
+# Regenerable caches and oversized outputs
+Data/geo_backgrounds.json
+Wind Field Visual.html
