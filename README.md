@@ -2,6 +2,12 @@
 
 A layered Florida hurricane catastrophe model studying how tropical-cyclone wind damages insured buildings, prototyped on **Hurricane Ian (2022)** over Lee, Charlotte, and Collier counties. Future phases add insurance-market dynamics (Citizens Property Insurance, FHCF, FIGA, NFIP), with the research goal of modeling Citizens' residual market *dynamically* — how loss history drives policyholder flows year over year — extending the static treatment in Meiler et al., *"Stress Testing Insurance Market Stability Under Climate Risk."*
 
+## Interactive wind field demo
+
+**[▶ Open the live visual](https://tejaaremanda1.github.io/Florida-Hurricane-Wind-Risk-IRMII-Project/)** — click any dot on Ian's track to see the wind field sweep across SW Florida; toggle between per-building wind speed and damage fraction.
+
+The live version is lightly downsampled to fit GitHub Pages (every 8th building, track from Sep 25; built from `Wind Field Visual.py` with `BLDG_STEP = 8`). The full-resolution file (every 5th building, full Gulf crossing, ~120 MB) is attached to [Releases](https://github.com/tejaaremanda1/Florida-Hurricane-Wind-Risk-IRMII-Project/releases) — download and open in a browser.
+
 ## Pipeline
 
 | Layer | Script | What it does | Output |
