@@ -1,10 +1,13 @@
 # macOS / editor
 .DS_Store
 .vscode/
+.claude/
+CLAUDE.md
 
 # Python
 __pycache__/
 *.pyc
+.ruff_cache/
 env/
 
 # Large source data — exceeds GitHub's 100 MB file limit or multi-GB inputs.
@@ -13,6 +16,19 @@ Data/CADASTRAL_DOR.gdb/
 Data/Florida.geojson
 Data/florida_parcels_statewide.csv
 
-# Regenerable caches and oversized outputs
+# Large pipeline outputs (500+ MB each), regenerate by running Layers 3-5
+Data/swfl_buildings.csv
+Data/parcel_wind_exposure_*.csv
+Data/parcel_losses*.csv
+
+# Regenerable caches
 Data/geo_backgrounds.json
-Wind Field Visual.html
+
+# Leftovers from the rolled-back wind/exposure layers, not used by the pipeline
+Data/swfl_ian_damage.csv
+Data/lee_county_exposure_benchmark.csv
+Data/county_loss_summary.csv
+
+# Citizens data, not used by the current pipeline
+Data/FL Citizens.pdf
+Data/FL_Citizens_by_County.xlsx

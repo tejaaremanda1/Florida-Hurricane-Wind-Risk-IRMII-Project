@@ -1,17 +1,10 @@
 # Output: Hurricane Tracks Visual.html
 
 import math
-import os
-import json
-import tempfile
-import warnings
-import urllib.request
 
-import pandas as pd
 import geopandas as gpd
-from shapely.geometry import Point
+import pandas as pd
 import plotly.graph_objects as go
-
 
 # load track data
 df = pd.read_csv("Data/Hurricane Data Restructured.csv")
@@ -30,50 +23,27 @@ SS_CATS = [
     ("Cat 5", "#660022", 157, 9999),
 ]
 
-def get_color(mph):
+def get_category(mph):
+    """Look up (label, color) for a wind speed in SS_CATS, once."""
     if pd.isna(mph):
-        return "#999999"
-    for _, color, lo, hi in SS_CATS:
+        return "TD", "#999999"
+    for label, color, lo, hi in SS_CATS:
         if lo <= mph < hi:
-            return color
-    return "#660022"
+            return label, color
+    return "Cat 5", "#660022"
 
-def get_cat_label(mph):
-    if pd.isna(mph):
-        return "TD"
-    for label, _, lo, hi in SS_CATS:
-        if lo <= mph < hi:
-            return label
-    return "Cat 5"
-
-df["color"]     = df["WindMPH"].apply(get_color)
-df["cat_label"] = df["WindMPH"].apply(get_cat_label)
+categories = df["WindMPH"].apply(get_category)
+df["cat_label"] = categories.apply(lambda c: c[0])
+df["color"]     = categories.apply(lambda c: c[1])
 
 
 # US state outlines
-url = "https://raw.githubusercontent.com/python-visualization/folium/master/tests/us-states.json"
-with urllib.request.urlopen(url) as response:
-    states_geojson = json.loads(response.read())
+states_url = "https://raw.githubusercontent.com/python-visualization/folium/master/tests/us-states.json"
+all_states = gpd.read_file(states_url)
 
-tmp = tempfile.NamedTemporaryFile(suffix=".geojson", delete=False, mode="w")
-json.dump(states_geojson, tmp)
-tmp.close()
-all_states = gpd.read_file(tmp.name)
-os.unlink(tmp.name)
-
-try:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        world = gpd.read_file(gpd.datasets.get_path("naturalearth_lowres"))
-except Exception:
-    world_url = "https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson"
-    with urllib.request.urlopen(world_url) as resp:
-        world_geo = json.loads(resp.read())
-    tmp2 = tempfile.NamedTemporaryFile(suffix=".geojson", delete=False, mode="w")
-    json.dump(world_geo, tmp2)
-    tmp2.close()
-    world = gpd.read_file(tmp2.name)
-    os.unlink(tmp2.name)
+# world countries (for nearby-country context)
+world_url = "https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson"
+world = gpd.read_file(world_url)
 
 NEARBY = {
     "Mexico", "Canada", "Cuba", "The Bahamas", "Bahamas", "Jamaica",
@@ -98,12 +68,12 @@ def geom_to_coords(geom):
     return lats, lons
 
 
+# which track points fall inside the Florida buffer (computed once, reused below)
+df["in_florida"] = gpd.GeoSeries(gpd.points_from_xy(df["LonFloat"], df["LatFloat"])).within(florida_buffer)
+
 # filtering to storms close to Florida
 def touched_florida(group):
-    return group.apply(
-        lambda r: florida_buffer.contains(Point(r["LonFloat"], r["LatFloat"])),
-        axis=1
-    ).any()
+    return group["in_florida"].any()
 
 florida_ids = df.groupby("HurricaneID").filter(touched_florida)["HurricaneID"].unique()
 df_fl = df[df["HurricaneID"].isin(florida_ids)].copy()
@@ -115,12 +85,7 @@ print(f"Storms near Florida:     {len(florida_ids)}")
 # find each storm's peak wind speed while near Florida (used to assign it to a panel)
 storm_peak = {}
 for storm_id, group in df_fl.groupby("HurricaneID"):
-    fl_pts = group[
-        group.apply(
-            lambda r: florida_buffer.contains(Point(r["LonFloat"], r["LatFloat"])),
-            axis=1
-        )
-    ]
+    fl_pts = group[group["in_florida"]]
     storm_peak[storm_id] = fl_pts["WindMPH"].max() if len(fl_pts) > 0 else 0
 
 storm_peak = pd.Series(storm_peak)
@@ -186,22 +151,22 @@ FLORIDA_CITIES = [
     ("Key West",       24.5551, -81.7800, "bottom right"),
     ("Miami",          25.7617, -80.1918, "bottom right"),
 ]
+city_names, city_lats, city_lons, city_text_pos = zip(*FLORIDA_CITIES)
 fig.add_trace(go.Scatter(
-    x=[c[2] for c in FLORIDA_CITIES],
-    y=[c[1] for c in FLORIDA_CITIES],
+    x=city_lons, y=city_lats,
     mode="markers+text",
     marker=dict(size=5, color="#1a1a2e", symbol="circle"),
-    text=[c[0] for c in FLORIDA_CITIES],
-    textposition=[c[3] for c in FLORIDA_CITIES],
+    text=city_names,
+    textposition=city_text_pos,
     textfont=dict(size=8.5, color="#1a1a2e", family="Arial"),
     name="Florida Cities", showlegend=False,
-    customdata=[c[0] for c in FLORIDA_CITIES],
-    hoverinfo="none",
+    hovertext=city_names, hoverinfo="text",
 ))
 
 N_ALWAYS = len(fig.data)
 
 trace_panel_index = []
+panel_storm_counts = []
 
 for panel_idx, (panel_title, (lo, hi)) in enumerate(PANELS):
     if lo == 0:
@@ -213,6 +178,7 @@ for panel_idx, (panel_title, (lo, hi)) in enumerate(PANELS):
 
     panel_ids = storm_peak[mask].index
     panel_df  = df_fl[df_fl["HurricaneID"].isin(panel_ids)]
+    panel_storm_counts.append(len(panel_ids))
     first_panel = (panel_idx == 0)
 
     for cat_label, cat_color, cat_lo, cat_hi in SS_CATS:
@@ -239,7 +205,7 @@ for panel_idx, (panel_title, (lo, hi)) in enumerate(PANELS):
                 cdata += [hover, hover, None]
 
         fig.add_trace(go.Scatter(
-            x=xs, y=ys, customdata=cdata, hoverinfo="none",
+            x=xs, y=ys, hovertext=cdata, hoverinfo="text",
             mode="lines", line=dict(color=cat_color, width=1.4),
             opacity=0.75, name=cat_label, showlegend=False, visible=first_panel,
         ))
@@ -251,16 +217,6 @@ def make_visibility(active_panel):
     vis = [True] * N_ALWAYS
     vis += [idx == active_panel for idx in trace_panel_index]
     return vis
-
-panel_storm_counts = []
-for _, (lo, hi) in PANELS:
-    if lo == 0:
-        mask = storm_peak < hi
-    elif hi >= 9999:
-        mask = storm_peak >= lo
-    else:
-        mask = (storm_peak >= lo) & (storm_peak < hi)
-    panel_storm_counts.append(storm_peak[mask].count())
 
 tab_buttons = []
 for panel_idx, (panel_title, _) in enumerate(PANELS):
@@ -313,56 +269,17 @@ fig.update_layout(
     plot_bgcolor="#d4e8f5",
     margin=dict(l=60, r=200, t=120, b=60),
     width=1200, height=750,
+    hoverlabel=dict(
+        bgcolor="white", bordercolor="#cccccc",
+        font=dict(size=12, color="#1a1a2e", family="Arial"),
+    ),
 )
-
-
-# hover panel
-HOVER_PANEL_JS = """
-(function() {
-    var gd = document.getElementById('hurricane-map');
-
-    var panel = document.createElement('div');
-    panel.style.cssText = [
-        'position:fixed', 'right:20px', 'top:50%',
-        'transform:translateY(-50%)', 'width:230px',
-        'background:white', 'border:1px solid #cccccc',
-        'border-radius:8px', 'padding:16px 18px',
-        'box-shadow:2px 4px 14px rgba(0,0,0,0.13)',
-        'font-family:Arial,sans-serif', 'font-size:13px',
-        'z-index:9999', 'line-height:1.7', 'color:#1a1a2e',
-        'pointer-events:none'
-    ].join(';');
-
-    var placeholder = '<span style="color:#aaa;font-style:italic;font-size:12px">'
-                    + 'Hover over a storm track<br>to see details</span>';
-    var header = '<b style="font-size:14px">Storm Info</b>'
-               + '<hr style="margin:8px 0;border:none;border-top:1px solid #eee">';
-    panel.innerHTML = header + placeholder;
-    document.body.appendChild(panel);
-
-    gd.on('plotly_hover', function(data) {
-        var pts = data.points;
-        for (var i = 0; i < pts.length; i++) {
-            var cd = pts[i].customdata;
-            if (cd && cd !== null) {
-                panel.innerHTML = header + cd;
-                return;
-            }
-        }
-    });
-
-    gd.on('plotly_unhover', function() {
-        panel.innerHTML = header + placeholder;
-    });
-})();
-"""
 
 output_path = "Hurricane Tracks Visual.html"
 fig.write_html(
     output_path,
     include_plotlyjs="cdn",
     div_id="hurricane-map",
-    post_script=HOVER_PANEL_JS,
     config={"scrollZoom": True},
 )
 print(f"Saved: {output_path}")
